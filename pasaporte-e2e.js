@@ -5,6 +5,17 @@
   const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   let experience=null,formId='',definition=null;
 
+  // Bind before async loading. This prevents native GET navigation if the form
+  // is submitted before data is ready or a later script path fails.
+  $('test-experience-form').addEventListener('submit',event=>{
+    event.preventDefault();
+    if(!experience||!formId||!definition){
+      $('experience-status').textContent='El formulario aún no está listo. No se enviaron datos.';
+      return;
+    }
+    void submitForm(event);
+  });
+
   $('send-code').addEventListener('click',async()=>{
     const email=$('test-email').value.trim();$('send-code').disabled=true;$('access-status').textContent='Enviando código al correo de prueba…';
     try{await window.PasaporteAPI.requestAccessCode(email);$('access-status').textContent='Código enviado. Ingresa el código para continuar.';}
@@ -48,7 +59,6 @@
     const fields=definition.fields||definition.campos||[];
     if(!fields.length)throw new Error('La definición publicada no contiene preguntas.');
     $('test-experience-form').innerHTML=fields.map(renderField).join('')+'<div class="completion-action"><button id="submit-test-form" type="submit">Enviar inscripción de prueba</button></div>';
-    $('test-experience-form').addEventListener('submit',submitForm,{once:true});
   }
 
   async function submitForm(event){
