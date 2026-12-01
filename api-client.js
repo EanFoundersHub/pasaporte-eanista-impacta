@@ -8,7 +8,7 @@
   const host=typeof globalThis!=='undefined'?globalThis:this;
 
   class ApiError extends Error{
-    constructor(message,{status=0,code='NETWORK_ERROR',details=null}={}){super(message);this.name='ApiError';this.status=status;this.code=code;this.details=details;}
+    constructor(message,{status=0,code='NETWORK_ERROR',details=null,correlation=''}={}){super(message);this.name='ApiError';this.status=status;this.code=code;this.details=details;this.correlation=correlation;}
   }
 
   const trimSlash=value=>String(value||'').replace(/\/$/,'');
@@ -36,7 +36,15 @@
         data.accessToken=accessToken;
         data.expiresIn=Number(response.headers?.get?.('X-Access-Expires-In'))||undefined;
       }
-      if(!response.ok)throw new ApiError(data?.message||data?.mensaje||`Solicitud rechazada (${response.status}).`,{status:response.status,code:data?.code||`HTTP_${response.status}`,details:data});
+      const correlation=String(data?.correlacion||response.headers?.get?.('X-Correlation-Id')||'');
+      const isObject=data!==null&&typeof data==='object'&&!Array.isArray(data);
+      if(!response.ok){
+        if(!isObject)throw new ApiError(`El servicio respondió HTTP ${response.status} sin datos legibles.`,{status:response.status,code:'INVALID_RESPONSE',correlation});
+        throw new ApiError(data.message||data.mensaje||`Solicitud rechazada (${response.status}).`,{status:response.status,code:data.code||data.codigo||`HTTP_${response.status}`,details:data,correlation});
+      }
+      // A 2xx without a JSON object is not a valid result; callers would otherwise
+      // read missing fields and report a misleading business error.
+      if(!isObject&&response.status!==204)throw new ApiError('El servicio respondió sin datos válidos.',{status:response.status,code:'INVALID_RESPONSE',correlation});
       return data||{};
     }catch(error){
       if(error instanceof ApiError)throw error;
@@ -113,4 +121,3 @@
   };
   return Object.freeze(api);
 });
-

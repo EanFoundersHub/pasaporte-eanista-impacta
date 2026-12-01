@@ -40,6 +40,36 @@ test('normaliza errores HTTP sin filtrar la respuesta completa',async()=>{
   await assert.rejects(()=>api.requestAdminCode('otro@example.com'),error=>error instanceof api.ApiError&&error.status===403&&error.message==='Acceso no autorizado.');
 });
 
+test('un 2xx sin JSON no se acepta como resultado válido',async()=>{
+  global.sessionStorage.setItem('pasaporteAccessToken','TOKEN-PERSONA');
+  mockFetch(()=>({ok:true,status:200,headers:{get:name=>name==='X-Correlation-Id'?'CORR-1':null},json:async()=>{throw new SyntaxError('Unexpected end of JSON input');}}));
+  await assert.rejects(()=>api.getPublishedForm('F1'),error=>error instanceof api.ApiError&&error.code==='INVALID_RESPONSE'&&error.status===200&&error.correlation==='CORR-1');
+});
+
+test('un 2xx con JSON que no es objeto se rechaza',async()=>{
+  global.sessionStorage.setItem('pasaporteAccessToken','TOKEN-PERSONA');
+  mockFetch(()=>response([]));
+  await assert.rejects(()=>api.listExperiences(),error=>error.code==='INVALID_RESPONSE');
+});
+
+test('un error HTTP sin cuerpo legible informa el estado en vez de un texto genérico',async()=>{
+  global.sessionStorage.setItem('pasaporteAccessToken','TOKEN-PERSONA');
+  mockFetch(()=>({ok:false,status:502,json:async()=>{throw new SyntaxError('bad');}}));
+  await assert.rejects(()=>api.listExperiences(),error=>error.code==='INVALID_RESPONSE'&&error.status===502&&/HTTP 502/.test(error.message));
+});
+
+test('un error del Worker conserva código y correlación para rastrear la ejecución',async()=>{
+  global.sessionStorage.setItem('pasaporteAccessToken','TOKEN-PERSONA');
+  mockFetch(()=>response({mensaje:'PA11 terminó sin enviar una respuesta (HTTP 502).',codigo:'FLUJO_SIN_RESPUESTA',correlacion:'CORR-2'},502));
+  await assert.rejects(()=>api.getPublishedForm('F1'),error=>error.code==='FLUJO_SIN_RESPUESTA'&&error.correlation==='CORR-2'&&error.status===502);
+});
+
+test('una validación fallida no guarda token de sesión',async()=>{
+  mockFetch(()=>response({estado:'CODIGO_INVALIDO',mensaje:'Código inválido o vencido.'},401));
+  await assert.rejects(()=>api.verifyAccessCode('prueba@example.test','000000'),error=>error.status===401);
+  assert.equal(global.sessionStorage.getItem('pasaporteAccessToken'),null);
+});
+
 test('conserva el token administrativo solo en la sesión',async()=>{
   mockFetch(()=>response({estado:'VALIDADO',accessToken:'TOKEN-ADMIN'}));
   await api.verifyAdminCode('admin@universidadean.edu.co','123456');
@@ -75,4 +105,3 @@ test('consulta el pasaporte con sesión de la persona verificada',async()=>{
   mockFetch((url,options)=>{assert.equal(url,'https://worker.test/api/pa11');assert.equal(options.headers.Authorization,'Bearer TOKEN-PERSONA');assert.equal(JSON.parse(options.body).accion,'OBTENER_PASAPORTE');assert.equal('idPersona' in JSON.parse(options.body),false);return response({participaciones:[{ProgramaIniciativa:'Prueba'}]});});
   assert.equal((await api.getPassport()).participaciones[0].ProgramaIniciativa,'Prueba');
 });
-
