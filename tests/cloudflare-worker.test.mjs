@@ -61,6 +61,25 @@ test('PA09 normaliza y reenvía SOLICITAR_CODIGO_ADMIN usando accion',async()=>{
   }finally{globalThis.fetch=originalFetch;}
 });
 
+test('PA09 conserva la sesión administrativa, limita páginas y reenvía solo filtros permitidos',async()=>{
+  const token=await worker.testables.signToken({scope:'admin',sub:'admin@example.test',exp:Math.floor(Date.now()/1000)+60},secret);
+  let forwarded;const originalFetch=globalThis.fetch;
+  globalThis.fetch=async(_url,options)=>{forwarded=JSON.parse(options.body);return new Response(JSON.stringify({estado:'DATOS_ADMIN',elementos:[]}),{status:200,headers:{'Content-Type':'application/json'}});};
+  try{
+    const request=new Request('https://worker.example/api/pa09',{method:'POST',headers:{Origin:'https://eanfoundershub.github.io',Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({accion:'CARGAR_DATOS_ADMIN',correo:'admin@example.test',recurso:'TRAYECTORIA_PERSONA',idPersona:'P-SINTETICA',desde:0,limite:900,correoOtro:'no-enviar'})});
+    const response=await worker.default.fetch(request,{TOKEN_SECRET:secret,ADMIN_EMAILS:'admin@example.test',PA09_ADMIN_URL:'https://powerautomate.example/pa09'});
+    assert.equal(response.status,200);
+    assert.deepEqual(forwarded,{accion:'CARGAR_DATOS_ADMIN',correo:'admin@example.test',recurso:'TRAYECTORIA_PERSONA',desde:0,limite:100,idPersona:'P-SINTETICA'});
+  }finally{globalThis.fetch=originalFetch;}
+});
+
+test('PA09 rechaza una consulta exacta sin el identificador requerido',async()=>{
+  const token=await worker.testables.signToken({scope:'admin',sub:'admin@example.test',exp:Math.floor(Date.now()/1000)+60},secret);
+  const request=new Request('https://worker.example/api/pa09',{method:'POST',headers:{Origin:'https://eanfoundershub.github.io',Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({accion:'CARGAR_DATOS_ADMIN',correo:'admin@example.test',recurso:'PERSONA_POR_ID'})});
+  const response=await worker.default.fetch(request,{TOKEN_SECRET:secret,ADMIN_EMAILS:'admin@example.test',PA09_ADMIN_URL:'https://powerautomate.example/pa09'});
+  assert.equal(response.status,400);assert.equal((await response.json()).mensaje,'Ingresa un IDPersona autorizado.');
+});
+
 test('una sesión de usuario no puede aprovisionar SharePoint',async()=>{
   const token=await worker.testables.signToken({scope:'user',personId:'P1',exp:Math.floor(Date.now()/1000)+60},secret);
   const request=new Request('https://worker.example/api/pa11',{method:'POST',headers:{Origin:'https://eanfoundershub.github.io',Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({accion:'APROVISIONAR'})});

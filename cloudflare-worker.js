@@ -112,8 +112,17 @@ async function access(request,env,kind,origin,corr=''){
   }
   const target=admin?env.PA09_ADMIN_URL:env.PA08_FLOW_URL;
   const recurso=String(body.recurso||'').trim().toUpperCase();
+  const recursosAdmin=new Set(['PERSONAS','PARTICIPACIONES','VALIDACIONES','REVISIONES','PERSONA_POR_ID','TRAYECTORIA_PERSONA','EXPERIENCIAS','INSCRIPCIONES_EXPERIENCIA','RESPUESTAS_FORMULARIO']);
+  if(admin&&accion==='CARGAR_DATOS_ADMIN'&&!recursosAdmin.has(recurso))return json({mensaje:'Recurso administrativo no reconocido.'},400,origin);
   const desde=Math.max(0,Number.parseInt(body.desde,10)||0);
-  const payload={accion,correo,...(codigo?{codigo}:{}),...(accion==='CARGAR_DATOS_ADMIN'?{recurso,desde}:{})};
+  const limite=Math.min(100,Math.max(1,Number.parseInt(body.limite,10)||100));
+  const idPersona=String(body.idPersona||'').trim(),idExperiencia=String(body.idExperiencia||'').trim(),idFormulario=String(body.idFormulario||'').trim();
+  if(admin&&accion==='CARGAR_DATOS_ADMIN'&&recurso==='PERSONA_POR_ID'&&!idPersona)return json({mensaje:'Ingresa un IDPersona autorizado.'},400,origin);
+  if(admin&&accion==='CARGAR_DATOS_ADMIN'&&recurso==='TRAYECTORIA_PERSONA'&&!idPersona)return json({mensaje:'Falta el IDPersona seleccionado.'},400,origin);
+  if(admin&&accion==='CARGAR_DATOS_ADMIN'&&recurso==='INSCRIPCIONES_EXPERIENCIA'&&!idExperiencia)return json({mensaje:'Falta la experiencia seleccionada.'},400,origin);
+  if(admin&&accion==='CARGAR_DATOS_ADMIN'&&recurso==='RESPUESTAS_FORMULARIO'&&!idFormulario)return json({mensaje:'Falta el formulario seleccionado.'},400,origin);
+  if([idPersona,idExperiencia,idFormulario].some(value=>value.length>160||/[\r\n]/.test(value)))return json({mensaje:'El filtro de consulta no es válido.'},400,origin);
+  const payload={accion,correo,...(codigo?{codigo}:{}),...(accion==='CARGAR_DATOS_ADMIN'?{recurso,desde,limite,...(idPersona?{idPersona}:{}),...(idExperiencia?{idExperiencia}:{}),...(idFormulario?{idFormulario}:{})}:{})};
   const result=await upstream(target,payload,origin,{flow:admin?'PA09':'PA08',corr});
   if('error' in result)return result.error;
   if(result.response.ok&&accion.startsWith('VALIDAR_CODIGO')){
