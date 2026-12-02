@@ -76,6 +76,17 @@ test('conserva el token administrativo solo en la sesión',async()=>{
   assert.equal(global.sessionStorage.getItem('pasaporteAdminToken'),'TOKEN-ADMIN');
 });
 
+test('consulta administrativa envía filtros acotados con la sesión administrativa',async()=>{
+  global.sessionStorage.setItem('pasaporteAdminToken','TOKEN-ADMIN');
+  mockFetch((url,options)=>{
+    assert.equal(url,'https://worker.test/api/pa09');
+    assert.equal(options.headers.Authorization,'Bearer TOKEN-ADMIN');
+    assert.deepEqual(JSON.parse(options.body),{accion:'CARGAR_DATOS_ADMIN',correo:'admin@universidadean.edu.co',recurso:'TRAYECTORIA_PERSONA',idPersona:'P-SINTETICA',desde:0,limite:100});
+    return response({elementos:[]});
+  });
+  await api.loadAdminData('admin@universidadean.edu.co',{recurso:'TRAYECTORIA_PERSONA',idPersona:'P-SINTETICA',desde:0,limite:100,correoOtro:'no-enviar'});
+});
+
 test('publica formularios por PA11 con autorización temporal',async()=>{
   global.sessionStorage.setItem('pasaporteAdminToken','TOKEN-ADMIN');
   mockFetch((url,options)=>{assert.equal(url,'https://worker.test/api/pa11');assert.equal(options.headers.Authorization,'Bearer TOKEN-ADMIN');assert.equal(JSON.parse(options.body).accion,'GUARDAR_FORMULARIO');return response({estado:'FORMULARIO_GUARDADO'});});
