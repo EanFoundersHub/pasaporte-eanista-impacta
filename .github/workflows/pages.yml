@@ -6,10 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  actions: read
-  contents: read
-  pages: write
-  id-token: write
+  contents: write
 
 concurrency:
   group: pages
@@ -17,9 +14,6 @@ concurrency:
 
 jobs:
   deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -28,17 +22,31 @@ jobs:
           mkdir -p _site
           cp index.html admin.html admin-experiencias.html formulario-demo.html pasaporte-e2e.html pasaporte-e2e.js consulta-pasaporte.html consulta-pasaporte.js styles.css app.js admin.js admin-live.js form-builder.js api-client.js catalogs.js demo-api.js foundershub-form-definition.json .nojekyll _site/
           cp -R assets _site/assets
-          node -e "const fs=require('fs'); fs.writeFileSync('_site/runtime-config.js','window.PASAPORTE_CONFIG='+JSON.stringify({pa08Url:'https://pasaporte-eanista-api.afcaballero.workers.dev/api/pa08',pa09AdminUrl:'https://pasaporte-eanista-api.afcaballero.workers.dev/api/pa09',pa11Url:'https://pasaporte-eanista-api.afcaballero.workers.dev/api/pa11',timeoutMs:180000})+';\\n')"
+          node -e "const fs=require('fs'); fs.writeFileSync('_site/runtime-config.js','window.PASAPORTE_CONFIG='+JSON.stringify({pa08Url:'https://pasaporte-eanista-api.afcaballero.workers.dev/api/pa08',pa09AdminUrl:'https://pasaporte-eanista-api.afcaballero.workers.dev/api/pa09',pa11Url:'https://pasaporte-eanista-api.afcaballero.workers.dev/api/pa11',timeoutMs:180000})+';\n')"
           test -s _site/api-client.js
           test -s _site/pasaporte-e2e.js
           test -s _site/consulta-pasaporte.html
           test -s _site/consulta-pasaporte.js
           grep -q "requestAccessCode" _site/api-client.js
           grep -q "verifyAccessCode" _site/consulta-pasaporte.js
-      - uses: actions/configure-pages@v6
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: _site
-      - name: Publicar GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v5
+      - name: Validar contenido de _site
+        run: |
+          expected="$(printf '%s\n' .nojekyll admin-experiencias.html admin-live.js admin.html admin.js api-client.js app.js catalogs.js consulta-pasaporte.html consulta-pasaporte.js demo-api.js formulario-demo.html form-builder.js foundershub-form-definition.json index.html pasaporte-e2e.html pasaporte-e2e.js runtime-config.js styles.css | sort)"
+          actual="$(find _site -mindepth 1 -maxdepth 1 -type f -printf '%f\n' | sort)"
+          test "$actual" = "$expected"
+          unexpected_dirs="$(find _site -mindepth 1 -maxdepth 1 -type d ! -name assets -print)"
+          test -z "$unexpected_dirs"
+          test -d _site/assets
+          ! find _site -type f | grep -E '(^|/)(cloudflare-worker\.js|README\.md|tests|scripts|DESPLEGAR_REMOTO\.md)(/|$)'
+
+      - name: Publicar _site en gh-pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan gh-pages
+          git rm -rf .
+          cp -R _site/. .
+          rm -rf _site
+          git add --all
+          git commit -m "Deploy GitHub Pages"
+          git push --force origin HEAD:gh-pages
